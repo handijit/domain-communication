@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to this package are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-12
+
+First release under the `@handijitcom` scope: previously `@handijit/domain-communication` 0.8.2,
+unpublished and used by no program. The archive build (on its old peers, its in-memory outbox
+standing in for connect-messaging) and this one were run side by side on 18,537 calls (10,000
+random pure calls, 40 random SQLite worlds of 25 sends and events, 20 campaign worlds over 12
+days); they differ only in the two deliberate changes below (a commercial message without
+consent is not queued; a phone that is not a Turkish number is no address).
+
+### Changed
+
+- **No `connect-messaging` peer.** The package keeps its own outbox (`communication_send`, a
+  main table merged `owner-node`): `queued`, `sent`, `failed`, `cancelled`, `expired`,
+  `no_consent`. The message add-on registers an optional `MessageSender`
+  (`createCommunicationService(data, { sender })`); without it every message stays queued and
+  `listOutbox` / `dispatchOutbox` say the add-on is not active, without an error. New methods:
+  `getMessage`, `listOutbox`, `cancelMessage`, `dispatchOutbox` (replaces `sendFor`).
+- **Consent filter here.** A commercial message is queued only when the `consent` port allows
+  it, and checked again when it goes; otherwise `no-consent` (a skip reason, not a queued row;
+  in a campaign it does not use the day's capacity).
+- **Renamed** to English names (ORTAK §2): `communication_` tables and `communication.*` record
+  types, `Communication*` names, `party.contact`, channel `email`, template recipient
+  `recipient.name/phone/email`, extraction fields `phone`, `plate`, `date`, the option
+  `senderProfile`, the service's ReminderSender port `outbound`, the event `queued`.
+- **Refusals** carry ORTAK §10 codes with `details.reason`.
+- **Phones in E.164** (ORTAK §6); e-mail addresses lower-case in the outbox.
+- **One schema step**; a campaign's `recipients_version` moves its optimistic lock when a run
+  or an adoption changes its recipients.
+- **Adoption** also takes over the campaign's queued messages.
+- **Trigger conditions** on `@handijitcom/formula` 1.0: a declared variable the event does not
+  give reads as `boş`, and a value of the wrong kind is that trigger's problem.
+
+### Removed
+
+- The `connect-messaging` peer and port (`messages`), `createMemoryMessages`, the
+  `program-tools` contract step, the peers check script, the version 1 → 2 migration.
