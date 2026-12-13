@@ -4,6 +4,7 @@
 // sender as its optional ports. It imports no Node module: the connection comes with the data
 // context.
 import {
+  COMMUNICATION_MODULE,
   COMMUNICATION_SCHEMA_SQL,
   COMMUNICATION_SCHEMA_STEPS,
   COMMUNICATION_SCHEMA_VERSION,
@@ -14,6 +15,7 @@ import { createCommunicationService } from "./sqlite/service";
 import { COMMUNICATION_TABLES } from "./sqlite/tables";
 
 export {
+  COMMUNICATION_MODULE,
   COMMUNICATION_SCHEMA_SQL,
   COMMUNICATION_SCHEMA_STEPS,
   COMMUNICATION_SCHEMA_VERSION,

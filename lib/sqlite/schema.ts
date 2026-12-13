@@ -10,6 +10,8 @@ import type {
   Transaction,
 } from "@handijitcom/data/sqlite";
 
+import { COMMUNICATION_TABLES } from "./tables";
+
 const CHANNEL = "('sms', 'whatsapp', 'email')";
 const HOURS = "CHECK (valid_hours IS NULL OR valid_hours BETWEEN 1 AND 744)";
 const BOOLEAN = (column: string): string =>
@@ -260,7 +262,22 @@ const migrateCommunicationSchema = (
 const communicationSchemaVersion = (db: SqlConnection): number =>
   moduleSchemaVersion(db, "communication");
 
+/**
+ * The module as an engine's migration chain takes it (`@handijitcom/engine-kit`'s
+ * `defineEngineModule`, ORTAK §8): every engine declares it from here, so its name, layer, tables
+ * and steps never drift between engines. It references no other module's tables (`after` is
+ * empty).
+ */
+const COMMUNICATION_MODULE = Object.freeze({
+  name: "communication",
+  layer: "domain",
+  tables: Object.freeze(Object.values(COMMUNICATION_TABLES)),
+  steps: COMMUNICATION_SCHEMA_STEPS,
+  after: Object.freeze([]),
+} as const);
+
 export {
+  COMMUNICATION_MODULE,
   COMMUNICATION_SCHEMA_SQL,
   COMMUNICATION_SCHEMA_STEPS,
   COMMUNICATION_SCHEMA_VERSION,

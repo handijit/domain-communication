@@ -95,6 +95,10 @@ const result = await messages.dispatchOutbox(); // the program's scheduler calls
 // without the add-on: { senderActive: false, notice: "Mesaj eklentisi etkin değil: …", sent: 0, … }
 ```
 
+For an engine's migration chain, `COMMUNICATION_MODULE` (same entry) declares the module as
+`@handijitcom/engine-kit`'s `defineEngineModule` takes it: `communication`, layer `domain`, its
+tables and steps, nothing before it but `data` and `enginekit`.
+
 ## The message add-on and the outbox
 
 ```ts
