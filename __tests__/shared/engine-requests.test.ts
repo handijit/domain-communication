@@ -13,7 +13,7 @@ import type {
 } from "../../lib/index";
 
 // The engines' wave 1 requests on the pure entry: a template's subject and its variables
-// (üye G16) and a trigger's stage (servis E14).
+// and a trigger's stage (servis E14).
 
 const T = COMMUNICATION_TEXTS;
 

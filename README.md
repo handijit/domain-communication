@@ -177,8 +177,8 @@ Gzip, unminified as shipped (`npm run size`): pure entry 12.8 kB, `./sqlite` 10.
 
 ## Migrating from 1.x
 
-2.0.0 removes everything that sent a message (D43: no add-ons, no integrations). Nobody has an
-installed database yet, so the one schema step was changed in place.
+2.0.0 removes everything that sent a message (the programs have no integrations, ORTAK §13).
+Nobody has an installed database yet, so the one schema step was changed in place.
 
 | 1.x                                                                                         | 2.0.0                                                |
 | ------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
