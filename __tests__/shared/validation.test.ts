@@ -3,8 +3,6 @@ import { describe, expect, test } from "vitest";
 import {
   COMMUNICATION_TEXTS,
   recordType,
-  validateAudienceInput,
-  validateCampaignInput,
   validateExtractRuleInput,
   validateSatisfactionInput,
   validateSatisfactionPatch,
@@ -27,7 +25,6 @@ const sms: TemplateInput = {
   code: "ready",
   channel: "sms",
   name: "Hazır",
-  kind: "informational",
   body: "{{ad}}",
 };
 
@@ -44,7 +41,6 @@ describe("validateTemplateInput", () => {
             html: "<p>{{ad}}</p>",
             locale: "en_US",
             syntax: "fields",
-            validHours: 744,
             note: "n",
           },
           T
@@ -62,12 +58,10 @@ describe("validateTemplateInput", () => {
             channel: "fax" as never,
             locale: "türkçe",
             name: " ",
-            kind: "reklam" as never,
             syntax: "markdown" as never,
             subject: 5 as never,
             body: "x".repeat(20_001),
             html: null,
-            validHours: 0,
             note: "x".repeat(4_001),
           },
           T
@@ -78,11 +72,9 @@ describe("validateTemplateInput", () => {
       channel: "Geçerli bir seçim yapın.",
       locale: "Dil kodu “tr”, “en” ya da “en_US” biçiminde olmalı.",
       name: "Bu alan zorunludur.",
-      kind: "Geçerli bir seçim yapın.",
       syntax: "Geçerli bir seçim yapın.",
       subject: "Geçerli bir seçim yapın.",
       body: "En çok 20000 karakter olabilir.",
-      validHours: "1 ile 744 saat arasında bir tam sayı girin.",
       note: "En çok 4000 karakter olabilir.",
     });
     expect(set(validateTemplateInput({ ...sms, code: "" }, T))).toEqual({
@@ -104,70 +96,15 @@ describe("validateTemplateInput", () => {
     });
   });
 
-  test("a WhatsApp template needs its approved name, language and parameters", () => {
-    const whatsapp = { ...sms, channel: "whatsapp" as const };
-    expect(set(validateTemplateInput(whatsapp, T))).toEqual({
-      "whatsapp.name": "WhatsApp şablonu için onaylı şablon adı gerekir.",
-    });
+  test("a WhatsApp template is a plain text, as an SMS one", () => {
+    expect(
+      set(validateTemplateInput({ ...sms, channel: "whatsapp" }, T))
+    ).toEqual({});
     expect(
       set(
-        validateTemplateInput(
-          {
-            ...whatsapp,
-            whatsapp: {
-              name: "Kış İndirimi",
-              language: "x",
-              params: "a" as never,
-            },
-          },
-          T
-        )
+        validateTemplateInput({ ...sms, channel: "whatsapp", html: "<b/>" }, T)
       )
-    ).toEqual({
-      "whatsapp.name": "Onaylı şablon adı küçük harf, rakam ve _ ile yazılır.",
-      "whatsapp.language":
-        "Dil kodu “tr”, “en” ya da “en_US” biçiminde olmalı.",
-      "whatsapp.params": "Geçerli bir seçim yapın.",
-    });
-    expect(
-      set(
-        validateTemplateInput(
-          {
-            ...whatsapp,
-            whatsapp: {
-              name: "kis",
-              language: "tr",
-              params: Array.from({ length: 51 }, () => "x"),
-            },
-          },
-          T
-        )
-      )
-    ).toEqual({ "whatsapp.params": "En çok 50 tane olabilir." });
-    expect(
-      set(
-        validateTemplateInput(
-          {
-            ...whatsapp,
-            whatsapp: { name: "kis", language: "tr", params: ["", "{{#if}}"] },
-          },
-          T
-        )
-      )
-    ).toEqual({
-      "whatsapp.params.0": "Bu alan zorunludur.",
-      "whatsapp.params.1": expect.any(String),
-    });
-    expect(
-      set(
-        validateTemplateInput(
-          { ...sms, whatsapp: { name: "kis", language: "tr", params: [] } },
-          T
-        )
-      )
-    ).toEqual({
-      "whatsapp.name": "Bu alan yalnız WhatsApp şablonunda kullanılır.",
-    });
+    ).toEqual({ html: "Bu alan yalnız E-posta şablonunda kullanılır." });
   });
 
   test("a part that does not compile carries doc-template's sentence; an unknown syntax is not compiled", () => {
@@ -217,7 +154,7 @@ describe("validateTriggerInput", () => {
     channels: ["sms"] as const,
   };
 
-  test("checks the channels, the hours and the status of an event without statuses", () => {
+  test("checks the channels and the status of an event without statuses", () => {
     expect(
       set(validateTriggerInput({ ...good, channels: [] }, EVENTS, T))
     ).toEqual({
@@ -273,14 +210,13 @@ describe("validateTriggerInput", () => {
     expect(
       set(
         validateTriggerInput(
-          { ...good, condition: "x".repeat(2_001), validHours: 1.5 },
+          { ...good, condition: "x".repeat(2_001) },
           EVENTS,
           T
         )
       )
     ).toEqual({
       condition: "En çok 2000 karakter olabilir.",
-      validHours: "1 ile 744 saat arasında bir tam sayı girin.",
     });
     expect(
       set(
@@ -297,95 +233,6 @@ describe("validateTriggerInput", () => {
 });
 
 describe("the other inputs", () => {
-  test("a broadcast list", () => {
-    expect(
-      set(validateAudienceInput({ name: "L", source: "party" }, T))
-    ).toEqual({});
-    expect(
-      set(
-        validateAudienceInput(
-          {
-            name: "",
-            source: "Cari",
-            filter: [] as never,
-            include: "x" as never,
-            exclude: [{ partyType: "cari", partyId: ID }],
-            note: "x".repeat(4_001),
-          },
-          T
-        )
-      )
-    ).toEqual({
-      name: "Bu alan zorunludur.",
-      source:
-        "Küçük harf, rakam ve _ kullanın; harfle başlasın (en çok 40 karakter).",
-      filter: "Süzgeç bir nesne olmalı.",
-      include: "Geçerli bir seçim yapın.",
-      exclude: "Geçerli bir kayıt kimliği değil.",
-      note: "En çok 4000 karakter olabilir.",
-    });
-    expect(
-      set(
-        validateAudienceInput(
-          {
-            name: "L",
-            source: "party",
-            include: Array.from({ length: 10_001 }, () => ({
-              partyType: "party.contact",
-              partyId: ID,
-            })),
-            exclude: [null as never],
-          },
-          T
-        )
-      )
-    ).toEqual({
-      include: "En çok 10000 tane olabilir.",
-      exclude: "Geçerli bir kayıt kimliği değil.",
-    });
-  });
-
-  test("a campaign", () => {
-    expect(
-      set(
-        validateCampaignInput(
-          {
-            name: "K",
-            templateCode: "kis",
-            audienceId: ID as never,
-            dailyCap: 100_000,
-            sendAfter: null,
-          },
-          T
-        )
-      )
-    ).toEqual({});
-    expect(
-      set(
-        validateCampaignInput(
-          {
-            name: "K",
-            templateCode: "kis",
-            audienceId: "x" as never,
-            channels: [],
-            dailyCap: 0,
-            sendAfter: "25:00",
-            data: "x" as never,
-            note: 3 as never,
-          },
-          T
-        )
-      )
-    ).toEqual({
-      audienceId: "Geçerli bir kayıt kimliği değil.",
-      channels: "En az bir kanal seçin.",
-      dailyCap: "1 ile 100000 arasında bir tam sayı girin.",
-      sendAfter: "Saat “SS:DD” biçiminde olmalı.",
-      data: "Süzgeç bir nesne olmalı.",
-      note: "Geçerli bir seçim yapın.",
-    });
-  });
-
   test("a satisfaction score and its change", () => {
     expect(
       set(

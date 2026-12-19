@@ -28,13 +28,8 @@ import type { SqlValue } from "@handijitcom/data/sqlite";
 import { addDays, zonedTimeToInstant } from "@handijitcom/date";
 
 import type { Context } from "./context";
-import type {
-  ExtractRuleRow,
-  InteractionRow,
-  SatisfactionRow,
-  SendRow,
-} from "./rows";
-import { toExtractRule, toInteraction, toSatisfaction, toSend } from "./rows";
+import type { ExtractRuleRow, InteractionRow, SatisfactionRow } from "./rows";
+import { toExtractRule, toInteraction, toSatisfaction } from "./rows";
 
 type RecordsApi = Pick<
   CommunicationApi,
@@ -284,19 +279,6 @@ const createRecords = (context: Context): RecordsApi => {
     });
     const before = query.before ?? "9999-12-31T23:59:59.999Z";
     const entries: TimelineEntry[] = [
-      ...context
-        .all<SendRow>(
-          "SELECT * FROM communication_send WHERE party_type = ? AND party_id = ? AND deleted_at IS NULL AND created_at < ? ORDER BY created_at DESC, id DESC LIMIT ?",
-          query.partyType,
-          query.partyId,
-          before,
-          limit
-        )
-        .map((row): TimelineEntry => ({
-          kind: "message",
-          at: row.created_at,
-          message: toSend(row),
-        })),
       ...context
         .all<InteractionRow>(
           "SELECT * FROM communication_interaction WHERE party_type = ? AND party_id = ? AND voids IS NULL AND voided_by IS NULL AND occurred_at < ? ORDER BY occurred_at DESC LIMIT ?",

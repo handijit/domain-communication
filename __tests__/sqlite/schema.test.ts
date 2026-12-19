@@ -53,7 +53,7 @@ describe("the schema", () => {
         .sort()
     );
     expect(COMMUNICATION_SCHEMA_SQL).toContain(
-      "CREATE TABLE communication_send"
+      "CREATE TABLE communication_trigger"
     );
   });
 
@@ -64,7 +64,7 @@ describe("the schema", () => {
       const declared = Object.keys(columnsOf(table));
       expect(columnNames(db, table.name).sort()).toEqual(declared.sort());
     }
-    expect(COMMUNICATION_TABLES.send.syncable).toBe(true);
+    expect(COMMUNICATION_TABLES.trigger.syncable).toBe(true);
     expect(COMMUNICATION_TABLES.interaction.columns.voided_by?.link).toBe(true);
   });
 
@@ -77,7 +77,7 @@ describe("the schema", () => {
     expect(() => migrateCommunicationSchema(db)).toThrow(SchemaTooNewError);
   });
 
-  test("the service needs no port: without them it still reads and queues", () => {
+  test("the service needs no port", () => {
     const db = empty();
     migrateCommunicationSchema(db);
     expect(() => createCommunicationService({ db } as never)).not.toThrow();

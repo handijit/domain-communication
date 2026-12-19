@@ -14,7 +14,6 @@ const PURE = [
   "@handijitcom/doc-template",
   "@handijitcom/formula",
   "@handijitcom/tr",
-  "@handijitcom/tr-codes",
 ];
 // The pure entry may load its peers' pure entries, never data's SQLite layer or Node; the
 // SQLite entry adds data's SQLite layer and reaches the pure one by the package's published

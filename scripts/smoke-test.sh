@@ -2,9 +2,8 @@
 # The gate measures the source; this measures the tarball a consumer installs. It packs the built
 # package, installs the tarball into an empty project with its peers, and loads every entry by
 # its published name as an ES module and as CommonJS, then runs real work through each: a
-# migrated file, a template, a message queued without the message add-on (it stays queued and
-# the notice says so), then sent through a fake sender. Run it after `npm run build`. Network
-# access is needed for the peers.
+# migrated file, a template written for a recipient, a trigger matched, a low score's task.
+# Run it after `npm run build`. Network access is needed for the peers.
 set -e
 
 ROOT="$(pwd)"
@@ -16,55 +15,52 @@ cd "$WORK"
 npm init -y >/dev/null
 npx --prefix "$ROOT" handijit-smoke-install "$ROOT" --tarball "$TARBALL" @handijitcom/app-kit \
   @handijitcom/data @handijitcom/date @handijitcom/decimal @handijitcom/doc-template \
-  @handijitcom/domain-party @handijitcom/formula @handijitcom/tr @handijitcom/tr-codes
+  @handijitcom/domain-party @handijitcom/formula @handijitcom/tr
 
 cat > esm.mjs <<'JS'
 import { DatabaseSync } from "node:sqlite";
 
 import { createDataContext, migrateDataTables } from "@handijitcom/data/sqlite";
-import { COMMUNICATION_TEXTS, isCommunicationError } from "@handijitcom/domain-communication";
+import { isCommunicationError } from "@handijitcom/domain-communication";
 import { createCommunicationService, migrateCommunicationSchema } from "@handijitcom/domain-communication/sqlite";
-import { createFakeSender } from "@handijitcom/domain-communication/testing";
+import { createMemoryTasks } from "@handijitcom/domain-communication/testing";
 
 const db = new DatabaseSync(":memory:");
 migrateDataTables(db);
 migrateCommunicationSchema(db);
-const data = createDataContext(db);
-const template = {
+const tasks = createMemoryTasks();
+const service = createCommunicationService(createDataContext(db), {
+  tasks,
+  events: { "workorder.work_order.transitioned": { label: "İş emri durumu değişti", statuses: ["ready"] } },
+});
+const template = service.saveTemplate({
   code: "ready",
   channel: "sms",
   name: "Hazır",
-  kind: "informational",
   body: "Sayın {{recipient.name}}, {{job.no}} hazır.",
-};
-const offline = createCommunicationService(data);
-offline.saveTemplate(template);
-const [outcome] = offline.send({
-  templateCode: "ready",
-  recipients: [{ name: "Ali", phone: "0532 123 45 67" }],
-  data: { job: { no: "IE-1" } },
-  idempotencyKey: "smoke",
 });
-const idle = await offline.dispatchOutbox();
+const trigger = service.saveTrigger({
+  name: "Hazır",
+  event: "workorder.work_order.transitioned",
+  status: "ready",
+  templateCode: "ready",
+  channels: ["sms"],
+});
+const preview = service.previewTemplate(template.id, { job: { no: "IE-1" } }, { name: "Ali" });
+const match = service.matchTriggers({ event: "workorder.work_order.transitioned", status: "ready" });
+service.recordSatisfaction({ subjectType: "workorder.work_order", subjectId: "0193a3c4-7e21-7a3b-9c4d-2f1e0b9a8c71", score: 2 });
 let refused;
 try {
-  offline.getTemplate("yok");
+  service.getTemplate("yok");
 } catch (error) {
   refused = error;
 }
-const sender = createFakeSender();
-const online = createCommunicationService(data, { sender });
-const result = await online.dispatchOutbox();
 if (
-  outcome.status !== "submitted" ||
-  outcome.send.to !== "+905321234567" ||
-  idle.notice !== COMMUNICATION_TEXTS.outbox.addonInactive ||
-  idle.sent !== 0 ||
+  preview.text !== "Sayın Ali, IE-1 hazır." ||
+  match.matched[0]?.id !== trigger.id ||
+  tasks.opened.length !== 1 ||
   !isCommunicationError(refused) ||
-  refused.details.reason !== "templateNotFound" ||
-  result.sent !== 1 ||
-  sender.last().text !== "Sayın Ali, IE-1 hazır." ||
-  online.getMessage(outcome.send.id).status !== "sent"
+  refused.details.reason !== "templateNotFound"
 )
   throw new Error("ESM: the entries are broken");
 db.close();
@@ -76,7 +72,7 @@ const { DatabaseSync } = require("node:sqlite");
 const { migrateDataTables, createDataContext } = require("@handijitcom/data/sqlite");
 const { CommunicationError, extractRequest } = require("@handijitcom/domain-communication");
 const { COMMUNICATION_SCHEMA_VERSION, createCommunicationService, migrateCommunicationSchema } = require("@handijitcom/domain-communication/sqlite");
-const { createMemoryConsent } = require("@handijitcom/domain-communication/testing");
+const { asCommunicationClient } = require("@handijitcom/domain-communication/testing");
 
 if (
   new CommunicationError("x", "INVALID").name !== "CommunicationError" ||
@@ -86,15 +82,14 @@ if (
 const db = new DatabaseSync(":memory:");
 migrateDataTables(db);
 if (migrateCommunicationSchema(db).to !== COMMUNICATION_SCHEMA_VERSION) throw new Error("CJS: the sqlite entry is broken");
-const service = createCommunicationService(createDataContext(db), {
-  consent: createMemoryConsent(),
-  senderProfile: { identity: "Örnek Ltd.", optOut: { sms: "RET 4609" } },
-});
-service.saveTemplate({ code: "promo", channel: "sms", name: "Kış", kind: "commercial", body: "İndirim" });
-const [outcome] = service.send({ templateCode: "promo", recipients: [{ phone: "05321234567" }], idempotencyKey: "c" });
-if (outcome.status !== "skipped" || outcome.reason !== "no-consent" || service.listOutbox().total !== 0)
-  throw new Error("CJS: the sqlite and testing entries are broken");
-console.log("@handijitcom/domain-communication and its /sqlite, /testing entries: CJS OK");
+const service = createCommunicationService(createDataContext(db));
+service.saveTemplate({ code: "promo", channel: "email", name: "Kış", subject: "Kış", body: "İndirim" });
+asCommunicationClient(service)
+  .listTemplates()
+  .then((page) => {
+    if (page.total !== 1) throw new Error("CJS: the sqlite and testing entries are broken");
+    console.log("@handijitcom/domain-communication and its /sqlite, /testing entries: CJS OK");
+  });
 JS
 
 node esm.mjs

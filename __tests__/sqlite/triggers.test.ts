@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { isCommunicationError } from "../../lib/index";
 import type { TriggerId } from "../../lib/index";
-import { setup, WORK_ORDER, WORK_ORDER_2 } from "../support/communication";
+import { setup } from "../support/communication";
 
 const fieldsOf = (fn: () => unknown): Record<string, string> => {
   try {
@@ -33,7 +33,6 @@ describe("triggers", () => {
       status: "ready",
       condition: "amount > 100",
       channels: ["sms", "email"],
-      validHours: null,
       isActive: true,
       note: null,
       version: 1,
@@ -45,7 +44,6 @@ describe("triggers", () => {
       event: "workorder.work_order.transitioned",
       templateCode: "ready",
       channels: ["whatsapp"],
-      validHours: 24,
       isActive: false,
     });
     expect(changed).toMatchObject({
@@ -111,10 +109,8 @@ describe("triggers", () => {
     });
   });
 
-  test("fires the triggers of an event whose status and condition match, once per event", () => {
-    const { service, template, contact, events } = setup();
-    template();
-    const ali = contact({ name: "Ali", phone: "05321234567" });
+  test("matches the active triggers of an event whose status and condition hold", () => {
+    const { service } = setup();
     const ready = service.saveTrigger({
       name: "Hazır",
       event: "workorder.work_order.transitioned",
@@ -122,7 +118,6 @@ describe("triggers", () => {
       condition: 'amount > 100 ve kind = "kombi"',
       templateCode: "ready",
       channels: ["sms"],
-      validHours: 24,
     });
     service.saveTrigger({
       name: "Her durum",
@@ -138,45 +133,20 @@ describe("triggers", () => {
       templateCode: "ready",
       channels: ["sms"],
     });
-    const fire = (
-      key: string,
-      values: Record<string, number | string | null>
-    ) =>
-      service.fire({
+    const match = (values: Record<string, number | string | null>) =>
+      service.matchTriggers({
         event: "workorder.work_order.transitioned",
-        subjectType: "workorder.work_order",
-        subjectId: WORK_ORDER,
         status: "ready",
-        eventKey: key,
         values,
-        data: { job: { no: "IE-1" } },
-        recipients: [{ partyType: "party.contact", partyId: ali.id }],
       });
-    const result = fire("t1", { amount: 15_000, kind: "KOMBİ" });
-    expect(result.matched).toEqual([ready.id]);
+    const result = match({ amount: 15_000, kind: "KOMBİ" });
+    expect(result.matched).toEqual([ready]);
     expect(result.problems).toEqual([]);
-    expect(result.outcomes).toHaveLength(1);
-    expect(result.outcomes[0]?.outcome).toMatchObject({
-      status: "submitted",
-      created: true,
-      send: {
-        triggerId: ready.id,
-        sourceType: "workorder.work_order",
-        sourceId: WORK_ORDER,
-      },
-    });
-    expect(
-      fire("t1", { amount: 15_000, kind: "kombi" }).outcomes[0]?.outcome
-    ).toMatchObject({
-      created: false,
-    });
-    expect(fire("t2", { amount: 5_000, kind: "kombi" }).matched).toEqual([]);
-    expect(events.filter((event) => event.type === "queued")).toHaveLength(1);
+    expect(match({ amount: 5_000, kind: "kombi" }).matched).toEqual([]);
   });
 
-  test("a condition that cannot be evaluated is reported and sends nothing", () => {
-    const { service, template, db } = setup();
-    template();
+  test("a condition that cannot be evaluated is reported and matches nothing", () => {
+    const { service, db } = setup();
     const trigger = service.saveTrigger({
       name: "Koşullu",
       event: "workorder.work_order.transitioned",
@@ -184,13 +154,9 @@ describe("triggers", () => {
       templateCode: "ready",
       channels: ["sms"],
     });
-    const result = service.fire({
+    const result = service.matchTriggers({
       event: "workorder.work_order.transitioned",
-      subjectType: "workorder.work_order",
-      subjectId: WORK_ORDER_2,
-      eventKey: "k",
       values: { amount: 1.5 },
-      recipients: [{ phone: "05321234567" }],
     });
     expect(result.matched).toEqual([]);
     expect(result.problems).toEqual([
@@ -201,66 +167,29 @@ describe("triggers", () => {
       "UPDATE communication_trigger SET condition = 'eski > 1' WHERE id = ?"
     ).run(trigger.id);
     expect(
-      service.fire({
-        event: "workorder.work_order.transitioned",
-        subjectType: "workorder.work_order",
-        subjectId: WORK_ORDER_2,
-        eventKey: "k2",
-        recipients: [],
-      }).problems
+      service.matchTriggers({ event: "workorder.work_order.transitioned" })
+        .problems
     ).toHaveLength(1);
   });
 
-  test("a trigger without condition or status sends on every event; an unknown event is a mistake", () => {
-    const { service, template } = setup();
-    template({ code: "randevu", body: "Randevunuz alındı." });
-    service.saveTrigger({
+  test("a trigger without condition or status matches every event; an unknown event is a mistake", () => {
+    const { service } = setup();
+    const trigger = service.saveTrigger({
       name: "Randevu",
       event: "scheduling.appointment.created",
       templateCode: "randevu",
       channels: ["sms"],
     });
-    const result = service.fire({
-      event: "scheduling.appointment.created",
-      subjectType: "takvim.appointment",
-      subjectId: WORK_ORDER,
-      eventKey: "r1",
-      recipients: [{ phone: "05321234567" }, { name: "Adressiz" }],
-    });
-    expect(result.outcomes.map(({ outcome }) => outcome.status)).toEqual([
-      "submitted",
-      "skipped",
-    ]);
-    expect(() =>
-      service.fire({
-        event: "yok",
-        subjectType: "a.b",
-        subjectId: WORK_ORDER,
-        eventKey: "x",
-        recipients: [],
-      })
-    ).toThrow(TypeError);
-    expect(() =>
-      service.fire({
-        event: "scheduling.appointment.created",
-        subjectType: "a.b",
-        subjectId: WORK_ORDER,
-        eventKey: "",
-        recipients: [],
-      })
-    ).toThrow(TypeError);
+    expect(
+      service.matchTriggers({ event: "scheduling.appointment.created" })
+    ).toEqual({ matched: [trigger], problems: [] });
+    expect(() => service.matchTriggers({ event: "yok" })).toThrow(TypeError);
   });
 
   test("a service without events knows none", () => {
     const { service } = setup({ events: undefined });
     expect(() =>
-      service.fire({
-        event: "scheduling.appointment.created",
-        subjectType: "a.b",
-        subjectId: WORK_ORDER,
-        eventKey: "x",
-        recipients: [],
-      })
+      service.matchTriggers({ event: "scheduling.appointment.created" })
     ).toThrow(/is not one of the service's events \(\)/);
   });
 });

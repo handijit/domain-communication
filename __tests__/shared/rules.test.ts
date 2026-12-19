@@ -2,17 +2,13 @@ import { describe, expect, test } from "vitest";
 
 import {
   addressOf,
-  canMoveCampaign,
-  commercialFooter,
   compileParts,
   fieldsOfParts,
   isPartyContact,
   isLowScore,
-  planCampaign,
   reachableChannels,
   renderParts,
   resolveRecipient,
-  sendsOn,
   summarizeScores,
   templateData,
 } from "../../lib/index";
@@ -37,7 +33,6 @@ describe("recipients", () => {
       name: "Ali Veli",
       phone: "+905321234567",
       email: "x@y.co",
-      recipientType: "BIREYSEL",
       locale: "tr",
       data: {},
     });
@@ -46,7 +41,6 @@ describe("recipients", () => {
         {
           name: " ",
           phone: "",
-          recipientType: "TACIR",
           locale: "en",
           data: { a: 1 },
         },
@@ -57,7 +51,6 @@ describe("recipients", () => {
       phone: null,
       email: null,
       partyType: null,
-      recipientType: "TACIR",
       locale: "en",
       data: { a: 1 },
     });
@@ -86,16 +79,10 @@ describe("recipients", () => {
 describe("rendering", () => {
   test("renders every part with the recipient under recipient and lists the missing fields once", () => {
     const compiled = compileParts({
-      channel: "whatsapp",
       syntax: "full",
       subject: "{{konu}}",
-      body: "{{recipient.name}} {{eksik}} {{eksik}}",
-      html: "<i>{{recipient.name}}</i>",
-      whatsapp: {
-        name: "t",
-        language: "tr",
-        params: ["{{recipient.phone}}", "{{eksik2}}"],
-      },
+      body: "{{recipient.name}} {{eksik}} {{eksik}} {{recipient.phone}}",
+      html: "<i>{{recipient.name}}</i> {{eksik2}}",
     });
     expect(fieldsOfParts(compiled)).toEqual([
       "konu",
@@ -113,38 +100,29 @@ describe("rendering", () => {
     );
     expect(renderParts(compiled, data)).toEqual({
       subject: "K",
-      text: "A&B  ",
-      html: "<i>A&amp;B</i>",
-      params: ["+905321234567", ""],
+      text: "A&B   +905321234567",
+      html: "<i>A&amp;B</i> ",
       missing: ["eksik", "eksik2"],
     });
   });
 
-  test("the commercial line: per channel, never on WhatsApp, nothing without a profile", () => {
-    const sender = { identity: " Örnek ", optOut: { sms: "RET 4609" } };
-    expect(commercialFooter(sender, "sms")).toBe("Örnek RET 4609");
-    expect(commercialFooter(sender, "email")).toBeNull();
-    expect(commercialFooter(sender, "whatsapp")).toBe("");
-    expect(commercialFooter(undefined, "sms")).toBeNull();
+  test("a part without the template language is plain text; today and the format are passed on", () => {
     const compiled = compileParts({
-      channel: "sms",
       syntax: "fields",
       subject: null,
       body: "Merhaba {{#if}}",
       html: null,
-      whatsapp: null,
     });
-    expect(
-      renderParts(
-        compiled,
-        {},
-        { footer: "Örnek RET 4609", today: "2026-11-12" }
-      ).text
-    ).toBe("Merhaba {{#if}}\nÖrnek RET 4609");
+    expect(renderParts(compiled, {}, { today: "2026-11-12" })).toEqual({
+      subject: null,
+      text: "Merhaba {{#if}}",
+      html: null,
+      missing: [],
+    });
   });
 });
 
-describe("satisfaction and campaigns", () => {
+describe("satisfaction", () => {
   test("counts scores with a rounded mean", () => {
     expect(isLowScore(3)).toBe(true);
     expect(isLowScore(4)).toBe(false);
@@ -162,66 +140,5 @@ describe("satisfaction and campaigns", () => {
     expect(summarizeScores([5, 4, 4, 4, 4, 4, 4, 4]).averageHundredths).toBe(
       413
     );
-  });
-
-  test("the campaign transitions", () => {
-    expect(canMoveCampaign("draft", "running")).toBe(true);
-    expect(canMoveCampaign("done", "running")).toBe(false);
-    expect(canMoveCampaign("paused", "done")).toBe(false);
-  });
-
-  test("plans the remaining recipients a capacity a day, today's part used", () => {
-    expect(
-      planCampaign({
-        pending: 5,
-        dailyCap: 2,
-        from: "2026-11-12",
-        sentToday: 1,
-        businessDaysOnly: false,
-      })
-    ).toEqual([
-      { date: "2026-11-12", count: 1 },
-      { date: "2026-11-13", count: 2 },
-      { date: "2026-11-14", count: 2 },
-    ]);
-    expect(
-      planCampaign({
-        pending: 2,
-        dailyCap: 2,
-        from: "2026-11-12",
-        sentToday: 2,
-        businessDaysOnly: false,
-      })
-    ).toEqual([{ date: "2026-11-13", count: 2 }]);
-    // 1 January is a public holiday, 3 and 4 January 2027 a weekend.
-    expect(
-      planCampaign({
-        pending: 3,
-        dailyCap: 1,
-        from: "2026-12-31",
-        sentToday: 0,
-        businessDaysOnly: true,
-      })
-    ).toEqual([
-      { date: "2026-12-31", count: 1 },
-      { date: "2027-01-04", count: 1 },
-      { date: "2027-01-05", count: 1 },
-    ]);
-    expect(
-      planCampaign({
-        pending: 0,
-        dailyCap: 1,
-        from: "2026-12-31",
-        sentToday: 0,
-        businessDaysOnly: true,
-      })
-    ).toEqual([]);
-  });
-
-  test("a day past the holiday calendar counts as a business day; other errors propagate", () => {
-    expect(sendsOn("2026-11-14", false)).toBe(true);
-    expect(sendsOn("2026-11-14", true)).toBe(false);
-    expect(sendsOn("2099-06-06", true)).toBe(true);
-    expect(() => sendsOn("dün", true)).toThrow(TypeError);
   });
 });

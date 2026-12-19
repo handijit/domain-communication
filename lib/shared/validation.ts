@@ -3,32 +3,25 @@ import { isId, isInstant } from "@handijitcom/data";
 import type { TemplateError } from "@handijitcom/doc-template";
 import { compileFormula } from "@handijitcom/formula";
 import type { FormulaIssue } from "@handijitcom/formula";
-import { isTimeOfDay } from "@handijitcom/date";
 
 import type {
-  AudienceInput,
-  CampaignInput,
   Channel,
   EventDefinition,
   ExtractRuleInput,
   InteractionInput,
-  PartyRef,
   SatisfactionInput,
   SatisfactionPatch,
   TemplateInput,
   TemplateSubject,
   TriggerInput,
-  WhatsappSpec,
 } from "../types/model";
 import {
-  CAMPAIGN_ORDERS,
   CHANNELS,
   DIRECTIONS,
   EXTRACT_KINDS,
   INTERACTION_CHANNELS,
   LIMITS,
   SCORE_RANGE,
-  TEMPLATE_KINDS,
   TEMPLATE_SYNTAXES,
 } from "./constants";
 import type { FieldErrors } from "./errors";
@@ -42,7 +35,6 @@ import type { CommunicationTexts } from "./texts";
 const CODE = /^[a-z][a-z0-9_]*$/;
 const LOCALE = /^[a-z]{2}(?:_[A-Z]{2})?$/;
 const RECORD_TYPE = /^[a-z][a-z0-9]*\.[a-z][a-z0-9_]*$/;
-const WHATSAPP_NAME = /^[a-z0-9_]{1,512}$/;
 const FIELD = /^[\p{L}_][\p{L}\p{N}_]*$/u;
 
 const isText = (value: unknown): value is string => typeof value === "string";
@@ -122,18 +114,6 @@ const reference = (
   fields[idField] = id(value, texts);
 };
 
-const hours = (
-  value: unknown,
-  texts: CommunicationTexts
-): string | undefined =>
-  value === undefined ||
-  value === null ||
-  (Number.isSafeInteger(value) &&
-    (value as number) >= 1 &&
-    (value as number) <= LIMITS.validHours)
-    ? undefined
-    : fillText(texts.validation.invalidHours, { max: LIMITS.validHours });
-
 const channelList = (
   value: unknown,
   texts: CommunicationTexts
@@ -176,13 +156,6 @@ const compileCheck = (
     ["subject", input.subject],
     ["body", input.body],
     ["html", input.html],
-    ...(Array.isArray(input.whatsapp?.params)
-      ? (input.whatsapp as WhatsappSpec).params
-      : []
-    ).map((param, index): [string, string] => [
-      `whatsapp.params.${index}`,
-      param,
-    ]),
   ];
   for (const [field, source] of parts) {
     if (source === undefined || source === null || fields[field] !== undefined)
@@ -190,12 +163,10 @@ const compileCheck = (
     let read: readonly string[];
     try {
       read = compileParts({
-        channel: input.channel,
         syntax: input.syntax ?? "full",
         subject: null,
         body: source,
         html: null,
-        whatsapp: null,
       }).body.fields;
     } catch (error) {
       // Every part reached here is a string (its own check ran first): only the template
@@ -231,7 +202,6 @@ const validateTemplateInput = (
       ? undefined
       : texts.validation.invalidLocale;
   fields.name = requiredText(input.name, LIMITS.name, texts);
-  fields.kind = choice(input.kind, TEMPLATE_KINDS, texts);
   fields.syntax =
     input.syntax === undefined
       ? undefined
@@ -239,7 +209,6 @@ const validateTemplateInput = (
   fields.subject = optionalText(input.subject, LIMITS.subject, texts);
   fields.body = requiredText(input.body, LIMITS.body, texts);
   fields.html = optionalText(input.html, LIMITS.body, texts);
-  fields.validHours = hours(input.validHours, texts);
   fields.note = optionalText(input.note, LIMITS.note, texts);
   let subject: TemplateSubject | null = null;
   if (!blank(input.subjectType)) {
@@ -263,37 +232,6 @@ const validateTemplateInput = (
     if (!blank(input.subject)) fields.subject ??= only;
     if (!blank(input.html)) fields.html ??= only;
   }
-  const whatsapp = input.whatsapp ?? null;
-  if (channel === "whatsapp") {
-    if (whatsapp === null || blank(whatsapp.name))
-      fields["whatsapp.name"] = texts.validation.whatsappRequired;
-    else if (!WHATSAPP_NAME.test(whatsapp.name))
-      fields["whatsapp.name"] = texts.validation.invalidWhatsappName;
-    if (whatsapp !== null) {
-      fields["whatsapp.language"] =
-        isText(whatsapp.language) && LOCALE.test(whatsapp.language)
-          ? undefined
-          : texts.validation.invalidLocale;
-      if (!Array.isArray(whatsapp.params))
-        fields["whatsapp.params"] = texts.validation.invalidChoice;
-      else if (whatsapp.params.length > LIMITS.keywords)
-        fields["whatsapp.params"] = fillText(texts.validation.tooMany, {
-          max: LIMITS.keywords,
-        });
-      else
-        whatsapp.params.forEach((param, index) => {
-          fields[`whatsapp.params.${index}`] = requiredText(
-            param,
-            LIMITS.subject,
-            texts
-          );
-        });
-    }
-  } else if (whatsapp !== null) {
-    fields["whatsapp.name"] = fillText(texts.validation.notOnChannel, {
-      channel: texts.channels.whatsapp,
-    });
-  }
   if (fields.syntax === undefined && fields.channel === undefined)
     compileCheck(fields, input, texts, subject);
   return fields;
@@ -309,7 +247,6 @@ const validateTriggerInput = (
   fields.name = requiredText(input.name, LIMITS.name, texts);
   fields.templateCode = code(input.templateCode, texts);
   fields.channels = channelList(input.channels, texts);
-  fields.validHours = hours(input.validHours, texts);
   fields.note = optionalText(input.note, LIMITS.note, texts);
   const event =
     isText(input.event) && Object.hasOwn(events, input.event)
@@ -361,94 +298,6 @@ const validateTriggerInput = (
         });
     }
   }
-  return fields;
-};
-
-const partyList = (
-  fields: FieldErrors,
-  field: string,
-  value: unknown,
-  texts: CommunicationTexts
-): void => {
-  if (value === undefined) return;
-  if (!Array.isArray(value)) {
-    fields[field] = texts.validation.invalidChoice;
-    return;
-  }
-  if (value.length > LIMITS.listedParties) {
-    fields[field] = fillText(texts.validation.tooMany, {
-      max: LIMITS.listedParties,
-    });
-    return;
-  }
-  const bad = (value as PartyRef[]).find(
-    (party) =>
-      typeof party !== "object" ||
-      party === null ||
-      recordType(party.partyType, texts) !== undefined ||
-      id(party.partyId, texts) !== undefined
-  );
-  if (bad !== undefined) fields[field] = texts.validation.invalidId;
-};
-
-const isPlainObject = (value: unknown): boolean =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** Checks a broadcast list (the source's own check runs in the service). */
-const validateAudienceInput = (
-  input: AudienceInput,
-  texts: CommunicationTexts
-): FieldErrors => {
-  const fields: FieldErrors = {};
-  fields.name = requiredText(input.name, LIMITS.name, texts);
-  fields.source = code(input.source, texts);
-  fields.filter =
-    input.filter === undefined || isPlainObject(input.filter)
-      ? undefined
-      : texts.validation.notAnObject;
-  partyList(fields, "include", input.include, texts);
-  partyList(fields, "exclude", input.exclude, texts);
-  fields.note = optionalText(input.note, LIMITS.note, texts);
-  return fields;
-};
-
-/** Checks a campaign draft. */
-const validateCampaignInput = (
-  input: CampaignInput,
-  texts: CommunicationTexts
-): FieldErrors => {
-  const fields: FieldErrors = {};
-  fields.name = requiredText(input.name, LIMITS.name, texts);
-  fields.templateCode = code(input.templateCode, texts);
-  fields.audienceId = id(input.audienceId, texts);
-  fields.channels =
-    input.channels === undefined
-      ? undefined
-      : channelList(input.channels, texts);
-  fields.dailyCap =
-    Number.isSafeInteger(input.dailyCap) &&
-    input.dailyCap >= 1 &&
-    input.dailyCap <= LIMITS.dailyCap
-      ? undefined
-      : fillText(texts.validation.invalidCap, { max: LIMITS.dailyCap });
-  fields.sendAfter =
-    blank(input.sendAfter) || isTimeOfDay(input.sendAfter as string)
-      ? undefined
-      : texts.validation.invalidTime;
-  fields.orderBy =
-    input.orderBy === undefined
-      ? undefined
-      : choice(input.orderBy, CAMPAIGN_ORDERS, texts);
-  fields.sameAddressSameDay =
-    input.sameAddressSameDay === undefined ||
-    typeof input.sameAddressSameDay === "boolean"
-      ? undefined
-      : texts.validation.invalidChoice;
-  fields.data =
-    input.data === undefined || isPlainObject(input.data)
-      ? undefined
-      : texts.validation.notAnObject;
-  fields.note = optionalText(input.note, LIMITS.note, texts);
   return fields;
 };
 
@@ -605,8 +454,6 @@ const validateExtractRuleInput = (
 
 export {
   recordType,
-  validateAudienceInput,
-  validateCampaignInput,
   validateExtractRuleInput,
   validateInteractionInput,
   validateSatisfactionInput,

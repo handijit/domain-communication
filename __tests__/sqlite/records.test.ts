@@ -123,10 +123,9 @@ describe("interactions", () => {
 });
 
 describe("the person's card", () => {
-  test("shows messages with what sent them, interactions and scores, newest first", () => {
-    const { service, template, contact, setNow } = setup();
+  test("shows interactions and scores, newest first", () => {
+    const { service, contact, setNow } = setup();
     const ali = contact({ name: "Ali", phone: "05321234567" });
-    template();
     service.recordInteraction({
       partyType: "party.contact",
       partyId: ali.id,
@@ -135,11 +134,12 @@ describe("the person's card", () => {
       summary: "Arıza",
     });
     setNow(NOW + 60_000);
-    service.send({
-      templateCode: "ready",
-      recipients: [{ partyType: "party.contact", partyId: ali.id }],
-      data: { job: { no: "1" } },
-      idempotencyKey: "a",
+    service.recordInteraction({
+      partyType: "party.contact",
+      partyId: ali.id,
+      channel: "sms",
+      direction: "out",
+      summary: "Cihazınız hazır",
     });
     setNow(NOW + 120_000);
     service.recordSatisfaction({
@@ -155,12 +155,12 @@ describe("the person's card", () => {
     });
     expect(card.map((entry) => entry.kind)).toEqual([
       "satisfaction",
-      "message",
+      "interaction",
       "interaction",
     ]);
     expect(card[1]).toMatchObject({
-      kind: "message",
-      message: { templateCode: "ready", status: "queued", to: "+905321234567" },
+      kind: "interaction",
+      interaction: { channel: "sms", summary: "Cihazınız hazır" },
     });
     expect(
       service.timeline({

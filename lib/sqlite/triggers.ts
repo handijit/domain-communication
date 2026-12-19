@@ -2,13 +2,12 @@ import { fillText, messageOf } from "@handijitcom/app-kit";
 import { validateTriggerInput } from "@handijitcom/domain-communication";
 import type {
   EventDefinition,
-  FireInput,
-  FireResult,
   CommunicationApi,
-  SendOutcome,
   Trigger,
   TriggerId,
   TriggerInput,
+  TriggerMatch,
+  TriggerMatchInput,
 } from "@handijitcom/domain-communication";
 import { compileFormula, evaluateFormula } from "@handijitcom/formula";
 import type { FormulaIssue } from "@handijitcom/formula";
@@ -17,13 +16,16 @@ import type { SqlValue } from "@handijitcom/data/sqlite";
 import type { Context } from "./context";
 import type { TriggerRow } from "./rows";
 import { toTrigger } from "./rows";
-import type { Delivery } from "./sending";
 
 const SELECT = "SELECT * FROM communication_trigger";
 
 type TriggerApi = Pick<
   CommunicationApi,
-  "saveTrigger" | "getTrigger" | "listTriggers" | "removeTrigger" | "fire"
+  | "saveTrigger"
+  | "getTrigger"
+  | "listTriggers"
+  | "removeTrigger"
+  | "matchTriggers"
 >;
 
 const clean = (value: string | null | undefined): string | null => {
@@ -31,10 +33,7 @@ const clean = (value: string | null | undefined): string | null => {
   return trimmed === "" ? null : trimmed;
 };
 
-const createTriggers = (
-  context: Context,
-  deliver: (delivery: Delivery) => SendOutcome
-): TriggerApi => {
+const createTriggers = (context: Context): TriggerApi => {
   const { tx, stores, fail, invalid, texts, events } = context;
 
   const read = (id: string): Trigger => {
@@ -56,7 +55,6 @@ const createTriggers = (
         condition: clean(input.condition),
         template_code: input.templateCode,
         channels: [...input.channels],
-        valid_hours: input.validHours ?? null,
         is_active: input.isActive ?? true,
         note: clean(input.note),
       };
@@ -99,7 +97,7 @@ const createTriggers = (
   const holds = (
     trigger: Trigger,
     event: EventDefinition,
-    input: FireInput
+    input: TriggerMatchInput
   ): { ok: boolean; problem: string | null } => {
     if (trigger.condition === null) return { ok: true, problem: null };
     const compiled = compileFormula(trigger.condition, {
@@ -138,60 +136,32 @@ const createTriggers = (
       : { ok: false, problem: outcome.issue.message };
   };
 
-  const fire = (input: FireInput): FireResult =>
-    tx(() => {
-      if (!Object.hasOwn(events, input.event))
-        throw new TypeError(
-          `fire: "${input.event}" is not one of the service's events (${Object.keys(events).join(", ")})`
-        );
-      if (typeof input.eventKey !== "string" || input.eventKey === "")
-        throw new TypeError("fire: eventKey must be a non-empty string");
-      const event = events[input.event] as EventDefinition;
-      const recipients = input.recipients.map((recipient) =>
-        context.recipient(recipient)
+  const matchTriggers = (input: TriggerMatchInput): TriggerMatch => {
+    if (!Object.hasOwn(events, input.event))
+      throw new TypeError(
+        `matchTriggers: "${input.event}" is not one of the service's events (${Object.keys(events).join(", ")})`
       );
-      const result: FireResult = { matched: [], outcomes: [], problems: [] };
-      for (const trigger of listTriggers({
-        event: input.event,
-        active: true,
-      })) {
-        if (
-          trigger.status !== null &&
-          trigger.status !== (input.status ?? null)
-        )
-          continue;
-        if (trigger.stage !== null && trigger.stage !== (input.stage ?? null))
-          continue;
-        const { ok, problem } = holds(trigger, event, input);
-        if (problem !== null)
-          result.problems.push({ triggerId: trigger.id, message: problem });
-        if (!ok) continue;
-        result.matched.push(trigger.id);
-        for (const recipient of recipients)
-          result.outcomes.push({
-            triggerId: trigger.id,
-            outcome: deliver({
-              recipient,
-              templateCode: trigger.templateCode,
-              channels: trigger.channels,
-              data: input.data ?? {},
-              key: `trigger:${trigger.id}:${input.eventKey}`,
-              sourceType: input.subjectType,
-              sourceId: input.subjectId,
-              validHours: trigger.validHours,
-              triggerId: trigger.id,
-            }),
-          });
-      }
-      return result;
-    });
+    const event = events[input.event] as EventDefinition;
+    const result: TriggerMatch = { matched: [], problems: [] };
+    for (const trigger of listTriggers({ event: input.event, active: true })) {
+      if (trigger.status !== null && trigger.status !== (input.status ?? null))
+        continue;
+      if (trigger.stage !== null && trigger.stage !== (input.stage ?? null))
+        continue;
+      const { ok, problem } = holds(trigger, event, input);
+      if (problem !== null)
+        result.problems.push({ triggerId: trigger.id, message: problem });
+      if (ok) result.matched.push(trigger);
+    }
+    return result;
+  };
 
   return {
     saveTrigger,
     getTrigger: read,
     listTriggers,
     removeTrigger,
-    fire,
+    matchTriggers,
   };
 };
 

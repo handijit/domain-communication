@@ -30,12 +30,9 @@ describe("templates", () => {
       channel: "sms",
       locale: "tr",
       syntax: "full",
-      kind: "informational",
       isActive: true,
       note: "ilk",
       subject: null,
-      whatsapp: null,
-      validHours: null,
       version: 1,
       fields: ["recipient.name", "job.no"],
     });
@@ -52,15 +49,13 @@ describe("templates", () => {
       code: "ready",
       channel: "sms",
       name: "Hazır",
-      kind: "informational",
       body: "Hazır: {{job.no}}",
       isActive: false,
-      validHours: 24,
     });
     expect(changed).toMatchObject({
       version: 2,
       isActive: false,
-      validHours: 24,
+      body: "Hazır: {{job.no}}",
     });
     expect(() =>
       service.saveTemplate({
@@ -69,7 +64,6 @@ describe("templates", () => {
         code: "ready",
         channel: "sms",
         name: "Eski",
-        kind: "informational",
         body: "x",
       })
     ).toThrow(expect.objectContaining({ code: "VERSION_CONFLICT" }));
@@ -92,7 +86,6 @@ describe("templates", () => {
           code: "ready",
           channel: "sms",
           name: "x",
-          kind: "informational",
           body: "x",
         })
       ).code
@@ -101,26 +94,19 @@ describe("templates", () => {
     expect(template().version).toBe(1);
   });
 
-  test("lists by words, code, channel, kind and state, a page at a time", () => {
+  test("lists by words, code, channel and state, a page at a time", () => {
     const { service, template } = setup();
     template({ name: "Şişe teslim" });
-    template({ code: "kampanya", kind: "commercial", name: "Kış indirimi" });
+    template({ code: "randevu", name: "Randevu hatırlatma" });
     template({
-      code: "kampanya",
+      code: "randevu",
       channel: "whatsapp",
-      kind: "commercial",
-      name: "Kış indirimi WA",
-      whatsapp: {
-        name: "kis_indirimi",
-        language: "tr",
-        params: ["{{recipient.name}}"],
-      },
+      name: "Randevu hatırlatma WA",
       isActive: false,
     });
     expect(service.listTemplates({ query: "sise" }).total).toBe(1);
-    expect(service.listTemplates({ code: "kampanya" }).total).toBe(2);
+    expect(service.listTemplates({ code: "randevu" }).total).toBe(2);
     expect(service.listTemplates({ channel: "whatsapp" }).total).toBe(1);
-    expect(service.listTemplates({ kind: "commercial" }).total).toBe(2);
     expect(service.listTemplates({ active: false }).total).toBe(1);
     expect(service.listTemplates({ active: true }).total).toBe(2);
     const page = service.listTemplates({ limit: 1, offset: 1 });
@@ -146,7 +132,7 @@ describe("templates", () => {
     ).toBe("templateNotFound");
   });
 
-  test("the last template of a code a trigger or an open campaign sends stays", () => {
+  test("the last template of a code a trigger names stays", () => {
     const { service, template } = setup();
     const sms = template();
     const mail = template({ channel: "email", subject: "Hazır" });
@@ -175,15 +161,11 @@ describe("templates", () => {
       templateCode: "ready",
       channels: ["sms"],
     });
-    // The e-mail template does not stand in: the trigger sends on SMS only.
+    // The e-mail template does not stand in: the trigger is for SMS only.
     for (const change of [
       () => edit(sms, { isActive: false }),
       () => edit(sms, { code: "baska" }),
-      () =>
-        edit(sms, {
-          channel: "whatsapp",
-          whatsapp: { name: "ready", language: "tr", params: [] },
-        }),
+      () => edit(sms, { channel: "whatsapp" }),
       // An English one fits nobody whose language has no template of its own, Turkish included.
       () => edit(sms, { locale: "en" }),
       () => service.removeTemplate(sms.id, sms.version),
@@ -203,10 +185,7 @@ describe("templates", () => {
 
   test("a person reachable another way, or in a language with a template of its own, keeps a change possible", () => {
     const { service, template, edit } = setup();
-    const whatsapp = template({
-      channel: "whatsapp",
-      whatsapp: { name: "ready", language: "tr", params: [] },
-    });
+    const whatsapp = template({ channel: "whatsapp" });
     const sms = template();
     const mail = template({ channel: "email", subject: "Hazır" });
     service.saveTrigger({
@@ -254,29 +233,6 @@ describe("templates", () => {
     expect(edit(english, { isActive: false }).isActive).toBe(false);
   });
 
-  test("an unfinished campaign holds its template; a cancelled one no longer does", () => {
-    const { service, template, edit, contact } = setup();
-    contact({ name: "Ali", phone: "05321234567" });
-    const sms = template({ code: "kis", body: "{{recipient.name}}, kış." });
-    const list = service.saveAudience({ name: "Herkes", source: "party" });
-    const draft = service.saveCampaign({
-      name: "Kış",
-      templateCode: "kis",
-      audienceId: list.id,
-      dailyCap: 5,
-    });
-    expect(refusal(() => edit(sms, { isActive: false })).code).toBe(
-      "templateInUse"
-    );
-    const started = service.startCampaign(draft.id, draft.version);
-    const paused = service.pauseCampaign(started.id, started.version);
-    expect(refusal(() => edit(sms, { code: "yaz" })).code).toBe(
-      "templateInUse"
-    );
-    service.cancelCampaign(paused.id, paused.version);
-    expect(edit(sms, { code: "yaz" }).code).toBe("yaz");
-  });
-
   test("the last template of a code a trigger names stays even when it is off; another one off may go", () => {
     const { service, template, edit } = setup();
     const sms = template({ isActive: false });
@@ -318,7 +274,6 @@ describe("templates", () => {
       subject: null,
       text: "Sayın Ali Veli, IE-7 numaralı işiniz hazır.",
       html: null,
-      params: null,
       missing: [],
     });
     expect(service.previewTemplate(saved.id).missing).toEqual(["job.no"]);

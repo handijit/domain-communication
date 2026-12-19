@@ -6,6 +6,49 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-19
+
+Nothing is sent any more (D43, owner, 19 Dec 2026: no add-ons, no integrations). A template is a
+ready text the user copies or prints; a trigger tells the program which message an event calls
+for. Nobody has an installed database yet, so the one schema step was changed in place.
+
+### Breaking
+
+- `fire` is replaced by `matchTriggers({ event, status?, stage?, values? })`: it answers the
+  active triggers that match (`TriggerMatch`: `matched`, `problems`) and writes nothing.
+  `FireInput` and `FireResult` are gone (`TriggerMatchInput`, `TriggerMatch`).
+- `previewTemplate`'s `RenderedMessage` has no `params`; `TemplateParts` has no `channel` or
+  `whatsapp`; `renderParts` takes no `footer`.
+- The contacts port is `get` only.
+
+### Removed
+
+- The outbox and the message add-on's sender: `send`, `getMessage`, `listOutbox`,
+  `cancelMessage`, `dispatchOutbox`, `MessageSender`, `OutgoingMessage`, `SendResult`,
+  `SendRecord`, `SendOutcome`, `SkipReason`, `DispatchResult`, `OutboxPage`, `OutboxQuery`,
+  `OutboxStatus`, `OUTBOX_STATUSES`, `QueuedWhatsapp`, the `OutboundMessage`/`OutboundResult`
+  types, the table `communication_send`, the texts `outbox` ("Mesaj eklentisi …"), `skip`,
+  `outboxStatuses` and the `message*` refusals.
+- Consent and commercial messages: `ConsentPort`, `ConsentQuery`, `SenderProfile`, the options
+  `consent` and `senderProfile`, `commercialFooter`, `withFooter`, `composeMessage`,
+  `ComposedMessage`, `TEMPLATE_KINDS`, `TemplateKind`, a template's `kind` (and the `kind`
+  filter), `RECIPIENT_TYPES`, `RecipientType`, a recipient's `recipientType`.
+- WhatsApp's approved templates and validity: `WhatsappSpec`, a template's `whatsapp`,
+  `validHours` on templates and triggers, `TIME_SENSITIVE_HOURS`, `LIMITS.validHours`.
+- Broadcast lists and campaigns: `saveAudience`, `getAudience`, `listAudiences`,
+  `removeAudience`, `audienceMembers`, `saveCampaign`, `getCampaign`, `listCampaigns`,
+  `startCampaign`, `pauseCampaign`, `resumeCampaign`, `cancelCampaign`, `adoptCampaign`,
+  `runCampaigns`, `campaignRecipients`, `campaignPlan`, `planCampaign`, `sendsOn`,
+  `canMoveCampaign`, `CAMPAIGN_*`, `HOLD_REASONS`, `RECIPIENT_STATUSES`, `DEFAULT_CHANNELS`,
+  `validateAudienceInput`, `validateCampaignInput`, their types and ids, the options
+  `audienceSources` and `renewal` (`CommunicationNodeRenewal`), a recipient's `region` and
+  `addressKey`, the tables `communication_audience`, `communication_campaign` and
+  `communication_campaign_recipient`, the events `queued` and `campaign-finished`, the
+  `LIMIT_REACHED` code.
+- A timeline's `message` entries.
+- `…/testing`: `createFakeSender`, `createMemoryConsent`.
+- The peer `@handijitcom/tr-codes`.
+
 ## [1.3.4] - 2026-12-19
 
 ### Changed

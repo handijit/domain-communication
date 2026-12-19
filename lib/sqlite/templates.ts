@@ -54,9 +54,8 @@ const variantsOf = (
 
 /**
  * Whether a person reachable on some of `channels` has no active template there, in their
- * language or in `tr`, among `active` (`channel:locale` keys): the service would leave them out
- * with `no-template`, as it picks a template. Someone reachable on none of them has no gap here
- * (`no-address`).
+ * language or in `tr`, among `active` (`channel:locale` keys). Someone reachable on none of them
+ * has no gap here.
  */
 const templateGap = (
   active: ReadonlySet<string>,
@@ -115,16 +114,7 @@ type TemplateApi = Pick<
   | "templateSubjects"
 >;
 
-/** The template the service sends: an active one of the code on the channel, in a language. */
-type VariantLookup = (
-  code: string,
-  channel: Channel,
-  locales: readonly string[]
-) => Template | null;
-
-const createTemplates = (
-  context: Context
-): TemplateApi & { variant: VariantLookup } => {
+const createTemplates = (context: Context): TemplateApi => {
   const { tx, stores, fail, invalid } = context;
 
   const read = (id: string): Template => {
@@ -154,31 +144,25 @@ const createTemplates = (
       });
   };
 
-  /** The channels each live trigger and unfinished campaign of a code sends it on. */
-  const sendersOf = (code: string): Channel[][] =>
+  /** The channels of each live trigger of a code. */
+  const triggerChannelsOf = (code: string): Channel[][] =>
     context
       .all<{ channels: string }>(
-        `SELECT channels FROM communication_trigger WHERE template_code = ? AND deleted_at IS NULL
-         UNION ALL
-         SELECT channels FROM communication_campaign WHERE template_code = ? AND deleted_at IS NULL
-           AND status IN ('draft', 'running', 'paused')`,
-        code,
+        "SELECT channels FROM communication_trigger WHERE template_code = ? AND deleted_at IS NULL",
         code
       )
       .map((row) => JSON.parse(row.channels) as Channel[]);
 
   /**
    * Makes a change to (or removes) a template of `code`, then refuses it (`templateInUse`, and
-   * the transaction takes it back) when a live trigger or an unfinished campaign of the code
-   * loses what it sends: the code's last template leaves it, or someone it reaches today (by
-   * phone or by e-mail, in a language the code has an active template in, or in `tr`) would be
-   * left without one. A trigger would then send them nothing and a campaign would hold. The
-   * same change from another installation, brought by sync, holds the campaign instead.
+   * the transaction takes it back) when a live trigger of the code loses its message: the
+   * code's last template leaves it, or someone on its channels (by phone or by e-mail, in a
+   * language the code has an active template in, or in `tr`) would be left without one.
    */
   const guarded = (code: string, write: () => void): void => {
     const before = variantsOf(context, code).active;
     write();
-    const senders = sendersOf(code);
+    const senders = triggerChannelsOf(code);
     if (senders.length === 0) return;
     const after = variantsOf(context, code);
     const locales = new Set([
@@ -212,20 +196,10 @@ const createTemplates = (
         locale,
         variant_key: key,
         name: input.name.trim(),
-        kind: input.kind,
         syntax: input.syntax ?? "full",
         subject: clean(input.subject),
         body: input.body,
         html: clean(input.html),
-        whatsapp:
-          input.channel === "whatsapp" && input.whatsapp
-            ? {
-                name: input.whatsapp.name,
-                language: input.whatsapp.language,
-                params: [...input.whatsapp.params],
-              }
-            : null,
-        valid_hours: input.validHours ?? null,
         is_active: input.isActive ?? true,
         note: clean(input.note),
         subject_type: clean(input.subjectType),
@@ -257,10 +231,6 @@ const createTemplates = (
     if (query.channel !== undefined) {
       where.push("channel = ?");
       params.push(query.channel);
-    }
-    if (query.kind !== undefined) {
-      where.push("kind = ?");
-      params.push(query.kind);
     }
     if (query.subjectType !== undefined) {
       where.push("subject_type = ?");
@@ -337,17 +307,6 @@ const createTemplates = (
       // A stable sort: subjects of one label stay in the order the program declared them.
       .sort((a, b) => compareTr(a.label, b.label));
 
-  const variant: VariantLookup = (code, channel, locales) => {
-    for (const locale of locales) {
-      const row = context.get<TemplateRow>(
-        `${SELECT} WHERE variant_key = ? AND is_active = 1 AND deleted_at IS NULL`,
-        variantKey(code, channel, locale)
-      );
-      if (row !== undefined) return toTemplate(row);
-    }
-    return null;
-  };
-
   return {
     saveTemplate,
     getTemplate: read,
@@ -355,9 +314,8 @@ const createTemplates = (
     removeTemplate,
     previewTemplate,
     templateSubjects,
-    variant,
   };
 };
 
-export { createTemplates, templateGap, variantsOf };
-export type { TemplateApi, VariantLookup };
+export { createTemplates };
+export type { TemplateApi };

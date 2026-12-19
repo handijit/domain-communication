@@ -14,6 +14,7 @@ import {
   toFieldIssues,
 } from "../../lib/index";
 import type { CommunicationApi } from "../../lib/index";
+import { asCommunicationClient, createMemoryTasks } from "../../lib/testing";
 import { setup } from "../support/communication";
 
 describe("errors", () => {
@@ -86,5 +87,17 @@ describe("the data process's bridge", () => {
       ok: true,
       value: [],
     });
+  });
+
+  test("the testing client reaches the service as a screen does, read-only too", async () => {
+    const { service, template } = setup();
+    template();
+    const client = asCommunicationClient(service);
+    expect((await client.listTemplates()).total).toBe(1);
+    const readOnly = asCommunicationClient(service, { readOnly: () => true });
+    await expect(
+      readOnly.saveExtractRule({ name: "x", field: "x", kind: "phone" })
+    ).rejects.toMatchObject({ code: "READ_ONLY" });
+    expect(createMemoryTasks().open({} as never)?.type).toBe("reminder.task");
   });
 });

@@ -10,7 +10,6 @@ import {
 
 import type {
   CommunicationEvent,
-  SendId,
   Template,
   TemplateInput,
 } from "../../lib/index";
@@ -19,19 +18,10 @@ import {
   createCommunicationService,
   migrateCommunicationSchema,
 } from "../../lib/sqlite";
-import { createMemoryConsent, createMemoryTasks } from "../../lib/testing";
+import { createMemoryTasks } from "../../lib/testing";
 
 /** 12 November 2026, 10:00 in Istanbul (a Thursday). */
 const NOW = Date.parse("2026-11-12T07:00:00.000Z");
-
-/** The sender of commercial messages every setup has unless it says otherwise. */
-const SENDER = {
-  identity: "Örnek Ltd. MERSİS: 0123456789012345",
-  optOut: {
-    sms: "RET yazıp 4609'a gönderin.",
-    email: "Listeden çıkmak için yanıtlayın: RET.",
-  },
-};
 
 /** The events of the tests' program. */
 const EVENTS = {
@@ -68,9 +58,7 @@ type SetupOptions = Partial<CommunicationServiceOptions> & {
 
 /**
  * The service over a fresh database with domain-party's real contacts, a clock at `NOW`, signed
- * in as `ayse`, a tasks port that remembers, a consent register in memory (empty: `consent`
- * grants an address) and the events above. No sender unless the options give one: the outbox
- * keeps every message queued, as a program without the message add-on does.
+ * in as `ayse`, a tasks port that remembers and the events above.
  */
 const setup = (options: SetupOptions = {}) => {
   const { withoutContacts, path, start, ...rest } = options;
@@ -83,13 +71,10 @@ const setup = (options: SetupOptions = {}) => {
   });
   const party = createPartyStore(data);
   const tasks = createMemoryTasks();
-  const consents = createMemoryConsent();
   const events: CommunicationEvent[] = [];
   const service = createCommunicationService(data, {
     ...(withoutContacts === true ? {} : { contacts: party.contacts }),
     tasks,
-    consent: consents,
-    senderProfile: SENDER,
     events: EVENTS,
     onEvent: (event) => events.push(event),
     ...rest,
@@ -101,7 +86,6 @@ const setup = (options: SetupOptions = {}) => {
       code: "ready",
       channel: "sms",
       name: "Cihazınız hazır",
-      kind: "informational",
       body: "Sayın {{recipient.name}}, {{job.no}} numaralı işiniz hazır.",
       ...input,
     });
@@ -114,40 +98,25 @@ const setup = (options: SetupOptions = {}) => {
       channel: saved.channel,
       locale: saved.locale,
       name: saved.name,
-      kind: saved.kind,
       syntax: saved.syntax,
       subject: saved.subject,
       body: saved.body,
       html: saved.html,
-      whatsapp: saved.whatsapp,
-      validHours: saved.validHours,
       isActive: saved.isActive,
       note: saved.note,
       subjectType: saved.subjectType,
       ...patch,
     });
-  /** Gives an address (E.164 or e-mail) the commercial consent of every channel. */
-  const consent = (to: string) => {
-    consents.granted.add(to);
-  };
-  /** The outbox as the tests read it. */
-  const outbox = {
-    message: (id: string) => service.getMessage(id as SendId),
-    messages: () => service.listOutbox({ limit: 500 }),
-  };
   return {
     db,
     data,
-    outbox,
     party,
     tasks,
-    consents,
     events,
     service,
     contact,
     template,
     edit,
-    consent,
     setNow: (next: number) => {
       time = next;
     },
@@ -159,4 +128,4 @@ const setup = (options: SetupOptions = {}) => {
 const WORK_ORDER = "0193a3c4-7e21-7a3b-9c4d-2f1e0b9a8c71";
 const WORK_ORDER_2 = "0193a3c4-7e21-7a3b-9c4d-2f1e0b9a8c72";
 
-export { EVENTS, NOW, openDb, SENDER, setup, WORK_ORDER, WORK_ORDER_2 };
+export { EVENTS, NOW, openDb, setup, WORK_ORDER, WORK_ORDER_2 };

@@ -11,12 +11,7 @@ import type { CommunicationTexts } from "./texts";
 
 /** The data contract's refusal codes the module answers with (ORTAK §10). */
 type CommunicationErrorCode =
-  | "INVALID"
-  | "NOT_FOUND"
-  | "CONFLICT"
-  | "WRONG_STATUS"
-  | "BLOCKED"
-  | "LIMIT_REACHED";
+  "INVALID" | "NOT_FOUND" | "CONFLICT" | "WRONG_STATUS" | "BLOCKED";
 
 /** The refusal behind a `CommunicationError`, in its `details.reason`: a key of `COMMUNICATION_TEXTS.errors`. */
 type CommunicationRefusal = keyof CommunicationTexts["errors"];
@@ -49,33 +44,15 @@ const REFUSAL_CODES: Readonly<
   invalidInput: "INVALID",
   templateNotFound: "NOT_FOUND",
   triggerNotFound: "NOT_FOUND",
-  audienceNotFound: "NOT_FOUND",
-  campaignNotFound: "NOT_FOUND",
   interactionNotFound: "NOT_FOUND",
   satisfactionNotFound: "NOT_FOUND",
   extractRuleNotFound: "NOT_FOUND",
-  messageNotFound: "NOT_FOUND",
   duplicateTemplate: "CONFLICT",
   templateInUse: "CONFLICT",
   unknownEvent: "INVALID",
-  unknownSource: "INVALID",
   noContacts: "BLOCKED",
-  audienceTooLarge: "LIMIT_REACHED",
-  audienceEmpty: "BLOCKED",
-  audienceInUse: "CONFLICT",
-  campaignNotDraft: "WRONG_STATUS",
-  campaignState: "WRONG_STATUS",
-  campaignNotOwner: "BLOCKED",
-  campaignAdoptUnsupported: "BLOCKED",
-  campaignNotAdoptable: "BLOCKED",
-  campaignPreviousNodeLive: "BLOCKED",
-  campaignAdoptTooEarly: "BLOCKED",
-  senderMissing: "BLOCKED",
-  templateMissing: "BLOCKED",
   alreadyRated: "CONFLICT",
   alreadyVoided: "WRONG_STATUS",
-  messageNotQueued: "WRONG_STATUS",
-  messageNotOwner: "BLOCKED",
 });
 
 /** True for a `CommunicationError`, also one from another copy of this package or another process. */

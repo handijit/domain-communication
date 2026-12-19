@@ -1,12 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  CAMPAIGN_ORDERS,
   COMMUNICATION_TEXTS,
-  planCampaign,
-  resolveRecipient,
-  TIME_SENSITIVE_HOURS,
-  validateCampaignInput,
   validateTemplateInput,
   validateTriggerInput,
 } from "../../lib/index";
@@ -18,10 +13,9 @@ import type {
 } from "../../lib/index";
 
 // The engines' wave 1 requests on the pure entry: a template's subject and its variables
-// (üye G16), a trigger's stage (servis E14), a campaign's order and its address days (E14).
+// (üye G16) and a trigger's stage (servis E14).
 
 const T = COMMUNICATION_TEXTS;
-const ID = "0193a3c4-7e21-7a3b-9c4d-2f1e0b9a8c71";
 
 const set = (fields: FieldErrors): FieldErrors =>
   Object.fromEntries(
@@ -43,7 +37,6 @@ const invite: TemplateInput = {
   code: "mac_daveti",
   channel: "sms",
   name: "Maç daveti",
-  kind: "informational",
   subjectType: "membership.match",
   body: "{{recipient.name}}, {{mac.rakip}} maçı {{mac.saat}}.",
 };
@@ -178,145 +171,5 @@ describe("a trigger's stage", () => {
         )
       )
     ).toEqual({ stage: T.validation.invalidChoice });
-  });
-});
-
-describe("a campaign's order", () => {
-  const draft = {
-    name: "Sezon",
-    templateCode: "sezon",
-    audienceId: ID,
-    dailyCap: 10,
-  };
-
-  test("the orders are name and region; the address day is a boolean", () => {
-    expect(CAMPAIGN_ORDERS).toEqual(["name", "region"]);
-    for (const orderBy of CAMPAIGN_ORDERS)
-      expect(
-        set(
-          validateCampaignInput(
-            { ...draft, orderBy, sameAddressSameDay: true },
-            T
-          )
-        )
-      ).toEqual({});
-    expect(
-      set(
-        validateCampaignInput(
-          {
-            ...draft,
-            orderBy: "city" as "name",
-            sameAddressSameDay: "yes" as unknown as boolean,
-          },
-          T
-        )
-      )
-    ).toEqual({
-      orderBy: T.validation.invalidChoice,
-      sameAddressSameDay: T.validation.invalidChoice,
-    });
-  });
-
-  test("a recipient keeps a region and a folded address key only when given", () => {
-    const plain = resolveRecipient(
-      { name: "Ali", phone: "+905320000001" },
-      null
-    );
-    expect(plain).not.toHaveProperty("region");
-    expect(plain).not.toHaveProperty("addressKey");
-    expect(
-      resolveRecipient(
-        {
-          name: "Ali",
-          region: " Kadıköy ",
-          addressKey: "  Şükrü   SARAÇOĞLU Cad.\tNo:5 ",
-        },
-        null
-      )
-    ).toMatchObject({
-      region: "Kadıköy",
-      addressKey: "sukru saracoglu cad. no:5",
-    });
-    expect(
-      resolveRecipient({ name: "Ali", region: " ", addressKey: "" }, null)
-    ).not.toHaveProperty("addressKey");
-  });
-});
-
-describe("planCampaign with the runs of one address", () => {
-  const plan = (groups: number[], sentToday = 0, dailyCap = 5) =>
-    planCampaign({
-      pending: groups.reduce((sum, size) => sum + size, 0),
-      dailyCap,
-      from: "2026-11-12",
-      sentToday,
-      businessDaysOnly: false,
-      groups,
-    });
-
-  test("a run that does not fit in what is left of a day waits for the next day", () => {
-    // 2 + 2 fit in 5; the next run of 3 does not fit in the 1 left.
-    expect(plan([2, 2, 3, 1])).toEqual([
-      { date: "2026-11-12", count: 4 },
-      { date: "2026-11-13", count: 4 },
-    ]);
-    // A run exactly the size of what is left fills the day.
-    expect(plan([3, 2, 5])).toEqual([
-      { date: "2026-11-12", count: 5 },
-      { date: "2026-11-13", count: 5 },
-    ]);
-  });
-
-  test("today's sends are taken off, and a day that takes nothing is not listed", () => {
-    expect(plan([3, 1], 3)).toEqual([{ date: "2026-11-13", count: 4 }]);
-    expect(plan([1, 3], 3)).toEqual([
-      { date: "2026-11-12", count: 1 },
-      { date: "2026-11-13", count: 3 },
-    ]);
-  });
-
-  test("a run larger than a day's capacity goes on as it fits", () => {
-    // 6 at an address with a capacity of 5: 1 after the first run, 5 the next day.
-    expect(plan([4, 6])).toEqual([
-      { date: "2026-11-12", count: 5 },
-      { date: "2026-11-13", count: 5 },
-    ]);
-    expect(plan([12], 0, 5)).toEqual([
-      { date: "2026-11-12", count: 5 },
-      { date: "2026-11-13", count: 5 },
-      { date: "2026-11-14", count: 2 },
-    ]);
-    // Runs of one are what the plan without groups gives.
-    expect(plan([1, 1, 1, 1, 1, 1, 1])).toEqual(
-      planCampaign({
-        pending: 7,
-        dailyCap: 5,
-        from: "2026-11-12",
-        sentToday: 0,
-        businessDaysOnly: false,
-      })
-    );
-  });
-
-  test("business days only skips the weekend with the runs too", () => {
-    expect(
-      planCampaign({
-        pending: 8,
-        dailyCap: 4,
-        from: "2026-11-13",
-        sentToday: 0,
-        businessDaysOnly: true,
-        groups: [3, 3, 2],
-      })
-    ).toEqual([
-      { date: "2026-11-13", count: 3 },
-      { date: "2026-11-16", count: 3 },
-      { date: "2026-11-17", count: 2 },
-    ]);
-  });
-
-  test("nothing waiting is no day; a time-sensitive message is worth 24 hours", () => {
-    expect(plan([])).toEqual([]);
-    expect(TIME_SENSITIVE_HOURS).toBe(24);
   });
 });
