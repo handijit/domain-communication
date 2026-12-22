@@ -54,7 +54,10 @@ describe("the data process's bridge", () => {
   test("every method of the service is listed; writes after reads", () => {
     const { service } = setup();
     const methods = Object.keys(service).filter(
-      (name) => typeof (service as Record<string, unknown>)[name] === "function"
+      (name) =>
+        typeof (service as Record<string, unknown>)[name] === "function" &&
+        // Called inside a merge in the data process, never from a page.
+        name !== "moveSubject"
     );
     expect([...COMMUNICATION_API_METHODS].sort()).toEqual(methods.sort());
     expect(COMMUNICATION_WRITE_METHODS[0]).toBe("saveTemplate");

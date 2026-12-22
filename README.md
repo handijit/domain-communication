@@ -28,9 +28,10 @@ rule-based request extraction, on `communication_` tables in SQLite.
 7. [Tables](#tables)
 8. [Bundle size](#bundle-size)
 9. [Migrating from 1.x](#migrating-from-1x)
-10. [Contributing](#contributing)
-11. [Releasing](#releasing)
-12. [License](#license)
+10. [Merged cards](#merged-cards)
+11. [Contributing](#contributing)
+12. [Releasing](#releasing)
+13. [License](#license)
 
 ## Requirements
 
@@ -192,6 +193,26 @@ Nobody has an installed database yet, so the one schema step was changed in plac
 | events `queued`, `campaign-finished`                                                        | removed (`low-score` stays)                          |
 | `createFakeSender`, `createMemoryConsent`                                                   | removed                                              |
 | contacts port `list`                                                                        | removed (`get` only)                                 |
+
+## Merged cards
+
+When two cards become one, `moveSubject(type, fromId, toId, reason?)` moves interactions and
+satisfaction ratings, and the ratings' keys. Call it from domain-party's hooks, inside the merge's
+transaction; a merge refused later takes everything back.
+
+```ts
+const party = createPartyStore(data, {
+  onContactMerge: (from, to) => {
+    service.moveSubject("party.contact", from, to);
+  },
+  onAccountMerge: (from, to) => {
+    service.moveSubject("party.account", from, to);
+  },
+});
+```
+
+It answers `{ moved, merged }`; each moved row is journaled and keeps its version. Two ratings of
+one subject both stay.
 
 ## Contributing
 

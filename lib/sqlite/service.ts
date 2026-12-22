@@ -8,6 +8,8 @@ import { createTemplates } from "./templates";
 import type { TemplateApi } from "./templates";
 import { createTriggers } from "./triggers";
 import type { TriggerApi } from "./triggers";
+import { createSubjectMover } from "./subject-move";
+import type { SubjectMover } from "./subject-move";
 
 /**
  * The messaging business layer over the host's data context, where the database is (the data
@@ -20,9 +22,10 @@ type CommunicationService = TemplateApi & TriggerApi & RecordsApi;
 const createCommunicationService = (
   data: DataContext,
   options: CommunicationServiceOptions = {}
-): CommunicationService => {
+): CommunicationService & SubjectMover => {
   const context = createContext(data, options);
   return {
+    ...createSubjectMover(data),
     ...createTemplates(context),
     ...createTriggers(context),
     ...createRecords(context),

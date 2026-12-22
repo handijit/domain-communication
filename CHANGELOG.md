@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-22
+
+### Added
+
+- `moveSubject(type, fromId, toId, reason?)`: when two cards become one, moves interactions and
+  satisfaction ratings, and the ratings' keys inside the merge's transaction (`SubjectMover`,
+  `SubjectMove`). Two ratings of one subject both stay.
+
 ## [2.0.0] - 2026-12-19
 
 Nothing is sent any more (D43, owner, 19 Dec 2026: no add-ons, no integrations). A template is a

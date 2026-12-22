@@ -32,3 +32,4 @@ export type { MigrateCommunicationOptions } from "./sqlite/schema";
 export type { CommunicationService } from "./sqlite/service";
 export type { TemplateApi } from "./sqlite/templates";
 export type { TriggerApi } from "./sqlite/triggers";
+export type { SubjectMove, SubjectMover } from "./sqlite/subject-move";
